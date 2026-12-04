@@ -1,0 +1,2 @@
+# Exact pinned runtime dependencies (reason: vectorized fast pricing engine & benchmarks)
+numpy==2.3.3

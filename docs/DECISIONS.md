@@ -1,0 +1,81 @@
+# Architecture & Convention Decisions
+
+All binding design, financial convention, and engineering decisions are logged here with the chosen option, rejected alternatives, and rationale.
+
+## D-001: Business-Day Adjustment Scope (Accrual vs. Payment Dates)
+- **Decision**: Adjust **payment dates only** by default; keep accrual period start/end dates unadjusted. Expose an explicit `adjusted_accrual: bool = False` flag on the term sheet. Yield-based pricing (street convention) uses the unadjusted schedule; curve pricing discounts at adjusted payment dates. `"Coupon date"` in invariants `I4` and `I6` refers to the unadjusted accrual date.
+- **Rejected**: Adjusting both accrual and payment dates by default.
+- **Rationale**: Standard fixed-rate government and corporate bonds accrue on unadjusted schedules (`tau_k = 1/f` under ICMA/30-360) and only shift cash-flow settlement/payment to business days. Adjusting accrual dates by default alters coupon amounts on holidays and breaks par-on-coupon-date symmetry (`I4`).
+
+## D-002: 30/360 Day-Count Variants
+- **Decision**: Support two explicitly named variants:
+  1. `30/360 US` (Bond Basis / SIA):
+     - If `D1` is the last day of February (28 in non-leap, 29 in leap) and `D2` is the last day of February, set `D2 = 30`.
+     - If `D1` is the last day of February, set `D1 = 30`.
+     - If `D2 == 31` and `D1` (after adjustment) is `30` or `31`, set `D2 = 30`.
+     - If `D1 == 31`, set `D1 = 30`.
+  2. `30E/360 Eurobond` (Eurobond Basis / ISDA 2006 4.16(g)):
+     - If `D1 == 31`, set `D1 = 30`.
+     - If `D2 == 31`, set `D2 = 30` (no February EOM adjustment).
+- **Rejected**: Plain 30/360 ISDA without February EOM adjustment, or 30E/360 ISDA.
+- **Rationale**: Explicit naming avoids ambiguity across US Bond Basis and Eurobond conventions, and allows verification against published example vectors (`I8`).
+
+## D-003: Stub Specification and Schedule Derivation
+- **Decision**: Term sheets accept optional `first_coupon_date` and optional `penultimate_coupon_date` (no stub-type input enum).
+  - If neither is provided: step backward from `maturity` using the EOM-aware period rule; any front mismatch with `issue_date` yields a first stub.
+  - If `first_coupon_date` only is provided: `[issue_date, first_coupon_date]` is the first period, and regular periods step forward from `first_coupon_date` to `maturity` (yielding a last stub if `maturity` does not align).
+  - If `penultimate_coupon_date` only is provided: `[penultimate_coupon_date, maturity]` is the last period, and regular periods step backward from `penultimate_coupon_date` to `issue_date`.
+  - If both are provided: validate that the span between `first_coupon_date` and `penultimate_coupon_date` is an exact integer multiple of regular periods (`12 / frequency` months, EOM-aware), raising a typed validation error otherwise.
+  - Stub type (`none`, `short_first`, `long_first`, `short_last`, `long_last`, or combined) is a **derived output field** on the generated schedule. Long stubs must be strictly shorter than 2 full periods (otherwise raise a typed validation error).
+- **Rejected**: Requiring a user-supplied `stub_type` enum on the term sheet.
+- **Rationale**: Expressing stubs via coupon anchor dates matches market term sheets and makes schedule generation unambiguous and deterministic.
+
+## D-004: ACT/ACT ICMA Quasi-Coupon Periods and `w` Definition
+- **Decision**:
+  - For `ACT/ACT ICMA`, stub accrual fractions and fractional period `w` use notional (quasi-coupon) reference periods stepped at regular `12 / f` month boundaries. In a long first stub, `w` can exceed `1`.
+  - For all other day-count conventions, `w = DaysBetween(s, next_coupon) / DaysBetween(prev_coupon, next_coupon)` under that convention, where `prev_coupon` is the previous scheduled unadjusted date (`issue_date` when `s` is inside a first stub).
+  - Invariant `I4` (par on coupon date when `coupon == yield`) is scoped to regular bonds without stubs; stub bonds are tested separately for coupon-day-count consistency and hand-computed PV consistency.
+- **Rejected**: Clamping `w <= 1` for ICMA long stubs, or forcing par pricing (`I4`) on stubbed cash flows.
+- **Rationale**: Matches ICMA Rule 251 street convention while preserving exact mathematical consistency on irregular first/last periods.
+
+## D-005: Zero-Coupon Compounding and Curve Conventions
+- **Decision**:
+  - Zero-coupon bonds require an explicit `compounding_frequency` (1, 2, 4, or 12; no silent default). Year fraction `T` in `F / (1 + y/f)^(f*T)` uses the bond's own day-count convention from settlement `s` to maturity.
+  - Yield curves carry explicit `compounding` (default: `"continuous"`) and `day_count` (default: `"ACT/365F"`), plus `valuation_date`.
+  - Time `t_i` in curve pricing is measured from the curve's `valuation_date` to each adjusted payment date using the curve's day-count convention; `valuation_date` must equal `settlement_date`, otherwise a typed error is raised.
+  - Out-of-range tenors raise a typed error by default; `extrapolation="flat"` is opt-in.
+- **Rejected**: Silently defaulting zero-coupon frequency to semi-annual or silently extrapolating out-of-range curve tenors.
+- **Rationale**: Prevents hidden convention mismatches between bond quoting and curve discounting (`AGENTS.md` §7).
+
+## D-006: Price Elasticity Guards and Bootstrap Parameters
+- **Decision**:
+  - Reliability guards: require `N >= 10` observations, `>= 3` distinct price levels, and relative price spread `(max(P) - min(P)) / min(P) > 0.001` (0.1%); otherwise return `status="unreliable"`. Also return `status="unreliable"` if `eps >= 0` or the bootstrap CI spans `0`.
+  - Flag `"near unit-elastic"` if `-1` lies inside the 95% bootstrap CI or `|eps + 1| <= 0.1`.
+  - Bootstrap configuration: `2000` resamples, percentile confidence interval, and a fixed deterministic default seed (configurable).
+- **Rejected**: Ad-hoc minimum sample size or unseeded bootstrap resampling.
+- **Rationale**: Ensures deterministic, statistically grounded elasticity diagnostics (`I1`, `I13`).
+
+## D-007: Cross-Platform Build, Paths, and Line Endings
+- **Decision**: The `Makefile` is the primary build/test/run interface (targeting Linux/Docker evaluation). All Python file paths use `pathlib.Path`. `.gitattributes` enforces LF (`eol=lf`) across source, config, and test files, and `scripts/local.ps1` provides a Windows PowerShell convenience wrapper for local runs.
+- **Rejected**: Maintaining separate primary build pipelines or platform-specific string paths.
+- **Rationale**: Guarantees identical behavior in Linux CI/Docker containers while keeping Windows local development ergonomic.
+
+## D-008: Repository & Package Naming
+- **Decision**: Keep the repository name `yubi-challenge-bond-pricing-engine` (remote `https://github.com/Prxtam/yubi-challenge-bond-pricing-engine`) and root workspace directory unchanged. Name the Python package `bondengine` (`src/bondengine/`) and use `"Bond Pricing Engine"` in docstrings, README, CLI help, Dockerfile, and sample data, free of company or vendor names.
+- **Rejected**: Vendor-branded package namespaces inside `src/`.
+- **Rationale**: Keeps the library clean, general-purpose, and portable.
+
+## D-009: Numerics and Output Rounding Boundary
+- **Decision**: All reference engine arithmetic uses `decimal.Decimal` with local/module context precision `>= 40` (configured at 50 digits) and `ROUND_HALF_EVEN` internally, with **zero intermediate rounding**. Public pricing/yield APIs return exact unrounded `Decimal` values; output rounding (`6` dp for price, `8` dp for yield by default) is applied only at presentation/serialization/CLI boundaries.
+- **Rejected**: Rounding `yield` or `price` return values inside core engine functions.
+- **Rationale**: Intermediate or return-value rounding of yield to 8 dp would cause `price(yield(p))` round-trip error up to `~1e-7`, violating `I2` (`<= 1e-10`) and `I11`.
+
+## D-010: Immutable Domain Models (`frozen` Dataclasses)
+- **Decision**: Model term sheets, schedules, cash flows, calendars, and curves as `@dataclass(frozen=True)` (with `slots=True`) and explicit `__post_init__` validation raising typed exceptions (`ValidationError` subclasses).
+- **Rejected**: Mutable classes or Pydantic models inside the hot/cached reference path.
+- **Rationale**: Frozen dataclasses are deeply immutable, hashable out of the box (for deterministic schedule caching), dependency-free, and strictly checked by `mypy --strict`.
+
+## D-011: Schedule Caching Strategy
+- **Decision**: Cache generated schedules using `functools.lru_cache` keyed on the immutable `(TermSheet, HolidayCalendar.key)` pair (where holiday dates are normalized into a sorted `tuple[date, ...]`).
+- **Rejected**: Global mutable cache dictionaries or hashing unsorted/mutable inputs.
+- **Rationale**: Thread-safe, deterministic, and guarantees cache hits equal fresh recomputation (`I1`, `I7`).
