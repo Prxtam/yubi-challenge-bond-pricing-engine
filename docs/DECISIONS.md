@@ -94,3 +94,23 @@ All binding design, financial convention, and engineering decisions are logged h
 - **Decision**: Solve `ln(P_dirty(u)) - ln(target_dirty) = 0` in the log-compounding coordinate `u = ln(1 + y/f)` using safeguarded Newton-Raphson inside a guaranteed bracket `[lo_u, hi_u]` with Brent-style secant + mandatory bisection fallback, and map back via `y = f * (exp(u) - 1)`.
 - **Rejected**: Solving `P_dirty(y) - target_dirty = 0` directly in `y` without log/domain transform.
 - **Rationale**: Eliminates the vertical asymptote at `y -> -f+`, makes the objective nearly linear at extreme deep-negative yields (`y = -1.5`, price ~ `6.6e7`) and extreme high yields (`price = 0.01`), and guarantees `1 + y/f > 0` at every step.
+
+## D-015: Zero-Coupon ACT/ACT ICMA Schedules Share the Pricer's Quasi-Period Logic
+- **Decision**: `schedule.zero_coupon_year_fraction(ts, start, end)` is the single source of the zero-coupon year fraction for both `generate_schedule` and the reference pricer. For ACT/ACT ICMA it builds quasi-coupon dates anchored at maturity, stepped by `12/f` months (backward, and forward if the end lies after maturity), where `f` is the explicit zero-coupon compounding frequency (D-005).
+- **Rejected**: Leaving `generate_schedule` calling plain `year_fraction` (raised `ConventionError` for ICMA zeros); duplicating quasi-date logic in two modules.
+- **Rationale**: Found by a cross-model audit (Grok Build) at handoff: schedule and pricer disagreed on whether such a bond was schedulable. One helper removes the divergence; regression tests tie the schedule fraction to the pricer exponent `w/f`.
+
+## D-016: Zero-Coupon Yield Honours `adjusted_accrual`
+- **Decision**: With `adjusted_accrual=True`, `T` for a zero-coupon bond runs from settlement to the business-day-adjusted maturity (using the supplied calendar and the term sheet's convention); with `False` it runs to the contractual maturity. An adjusted maturity on or before settlement raises `ValidationError`.
+- **Rejected**: Always measuring to contractual maturity (inconsistent with D-001 and with the coupon-bond path).
+- **Rationale**: One rule for the `adjusted_accrual` flag across all bond types.
+
+## D-017: Schedule Cache Key Is (TermSheet, HolidayCalendar.key)
+- **Decision**: The calendar name is not part of the cache key and is not used to build the cached calendar; schedules do not store it. Calendars with the same holidays share a cache entry.
+- **Rejected**: Keying on the name as well (cache misses with no effect on dates); the misleading `bdc_name` parameter was removed.
+- **Rationale**: Matches D-011 exactly; a test asserts identical objects for same-holiday calendars with different names and distinct objects for different holidays.
+
+## D-018: Yield Risk Conventions (M3a)
+- **Decision**: Cash flow `k` is discounted at `g^(w+k)`, `g = 1 + y/f`. `D_mac = sum((w+k)/f * PV_k) / P_dirty` in years; `D_mod = D_mac/g`; `dP/dy = -sum((w+k) PV_k) / (g f)`; `d2P/dy2 = sum((w+k)(w+k+1) PV_k) / (g^2 f^2)`; convexity `= d2P/dy2 / P_dirty` (years squared); `DV01 = -dP/dy * 0.0001`, in price units per `face_value`. Clean and dirty DV01 coincide because accrued interest is yield-independent. Reported values are analytic; central-difference bumps of the reference pricer (h = 1e-6 for DV01, 1e-4 for the second difference) are the independent test oracles.
+- **Rejected**: Reporting finite-difference values (noise and cost); using the pricer's own derivative as the only oracle (not independent).
+- **Rationale**: Exact, fast, and cross-checked three ways (bump, second difference, closed forms for par and zero-coupon bonds).

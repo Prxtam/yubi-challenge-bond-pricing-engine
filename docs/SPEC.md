@@ -42,7 +42,7 @@ Notation: face F, annual coupon rate c, frequency f, yield y (nominal, compounde
 - Fraction to next coupon: `w = DaysBetween(s, next_coupon) / DaysInPeriod` (period convention consistent with day count).
 - **Dirty price**: `P_dirty = sum_{k=1..n} C_k / (1 + y/f)^(w + k - 1)  +  F / (1 + y/f)^(w + n - 1)`
 - **Accrued**: `AI = F * c * tau(last_coupon, s)`; **Clean** = Dirty - AI.
-- **Yield solve**: root of `P_dirty(y) - target = 0`. Price is strictly decreasing and convex in y for a plain bullet, so Newton from a coupon-based guess with a guaranteed bracket (bisection/Brent) fallback always converges.
+- **Yield solve** (D-014): solve `ln P_dirty(u) - ln(target) = 0` in `u = ln(1 + y/f)` with safeguarded Newton inside a guaranteed bracket and Brent/bisection fallback; map back with `y = f*(exp(u) - 1)`. This keeps `1 + y/f > 0` at every step.
 - **Curve price**: `P = sum CF_i * DF(t_i) * exp(-z * t_i)`.
 - **Macaulay**: `D = sum t_i * PV_i / P`. **Modified**: `D / (1 + y/f)`. **DV01**: `-dP/dy * 0.0001`. **Convexity**: `(1/P) d2P/dy2`.
 
@@ -67,7 +67,7 @@ The brief lists "price elasticity of demand" without a definition. Our interpret
 ```
 src/bondengine/
   conventions/   daycount.py  calendar.py  schedule.py
-  models/        termsheet.py (validated dataclasses/pydantic)  curve.py
+  models/        termsheet.py (frozen validated dataclasses (D-010))  curve.py
   engine/        reference.py (Decimal)  fast.py (NumPy)  solver.py  risk.py
   elasticity/    demand.py
   io/            loaders.py  report.py

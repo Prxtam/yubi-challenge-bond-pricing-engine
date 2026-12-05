@@ -216,6 +216,30 @@ def _reference_bounds_for_period(
     return ref_start, ref_end
 
 
+def zero_coupon_year_fraction(ts: BondTermSheet, start: date, end: date) -> Decimal:
+    """Year fraction for a zero-coupon accrual/discount interval under the bond day count.
+
+    ACT/ACT ICMA needs quasi-coupon reference periods: they are anchored at maturity and
+    stepped back (and forward, if `end` lies after maturity) by 12/f months, where f is the
+    explicit zero-coupon compounding frequency (D-005, D-015).
+    """
+    if ts.day_count != DayCountConvention.ACT_ACT_ICMA:
+        return year_fraction(start, end, ts.day_count)
+    freq = ts.effective_compounding_frequency
+    step = 12 // freq
+    back = [ts.maturity_date]
+    k = 1
+    while back[-1] > start:
+        back.append(add_months(ts.maturity_date, -k * step, eom=ts.eom))
+        k += 1
+    quasi = tuple(reversed(back))
+    k = 1
+    while quasi[-1] < end:
+        quasi = (*quasi, add_months(ts.maturity_date, k * step, eom=ts.eom))
+        k += 1
+    return icma_year_fraction(start, end, freq, quasi)
+
+
 def _generate_schedule_uncached(
     ts: BondTermSheet,
     calendar: HolidayCalendar,
@@ -234,7 +258,7 @@ def _generate_schedule_uncached(
                 raise ValidationError(
                     "Adjusted accrual dates are non-increasing for zero-coupon bond"
                 )
-            tau = year_fraction(acc_start, acc_end, ts.day_count)
+            tau = zero_coupon_year_fraction(ts, acc_start, acc_end)
             period = CashFlowPeriod(
                 period_index=1,
                 accrual_start=acc_start,
@@ -333,10 +357,9 @@ def _generate_schedule_uncached(
 def _cached_schedule(
     ts: BondTermSheet,
     holidays_key: tuple[date, ...],
-    bdc_name: str,
 ) -> BondSchedule:
     # Reconstruct lightweight calendar from canonical normalized key (D-011)
-    cal = HolidayCalendar(holidays=holidays_key, name=bdc_name)
+    cal = HolidayCalendar(holidays=holidays_key)
     return _generate_schedule_uncached(ts, cal)
 
 
@@ -346,7 +369,7 @@ def generate_schedule(
 ) -> BondSchedule:
     """Generate (or retrieve from deterministic cache) a BondSchedule (SPEC Section 6, D-011)."""
     cal = calendar if calendar is not None else HolidayCalendar()
-    return _cached_schedule(term_sheet, cal.key, cal.name)
+    return _cached_schedule(term_sheet, cal.key)
 
 
 def clear_schedule_cache() -> None:

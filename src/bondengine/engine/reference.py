@@ -18,7 +18,7 @@ from bondengine.conventions.daycount import (
     icma_year_fraction,
     year_fraction,
 )
-from bondengine.conventions.schedule import generate_schedule
+from bondengine.conventions.schedule import generate_schedule, zero_coupon_year_fraction
 from bondengine.exceptions import ValidationError
 from bondengine.models.termsheet import BondTermSheet, CouponType
 from bondengine.numerics import DEFAULT_PRICE_DP, decimal_context, round_decimal
@@ -115,19 +115,27 @@ def _extend_quasi_dates(
     return ext
 
 
-def _zero_coupon_years(term_sheet: BondTermSheet, settlement_date: date) -> Decimal:
-    """Compute year fraction T from settlement_date to maturity_date under bond day count."""
-    if term_sheet.day_count == DayCountConvention.ACT_ACT_ICMA:
-        freq = term_sheet.effective_compounding_frequency
-        months_step = 12 // freq
-        rev = [term_sheet.maturity_date]
-        k = 1
-        while rev[-1] > settlement_date:
-            rev.append(add_months(term_sheet.maturity_date, -k * months_step, eom=term_sheet.eom))
-            k += 1
-        quasi = tuple(reversed(rev))
-        return icma_year_fraction(settlement_date, term_sheet.maturity_date, freq, quasi)
-    return year_fraction(settlement_date, term_sheet.maturity_date, term_sheet.day_count)
+def _zero_coupon_years(
+    term_sheet: BondTermSheet,
+    settlement_date: date,
+    calendar: HolidayCalendar | None = None,
+) -> Decimal:
+    """Year fraction T from settlement to maturity under the bond day count (D-005, D-016).
+
+    With `adjusted_accrual=True` the end of the accrual is the business-day-adjusted
+    maturity (consistent with D-001 and the coupon-bond path); otherwise the contractual
+    maturity date is used.
+    """
+    end = term_sheet.maturity_date
+    if term_sheet.adjusted_accrual:
+        cal = calendar if calendar is not None else HolidayCalendar()
+        end = cal.adjust_date(term_sheet.maturity_date, term_sheet.business_day_convention)
+        if end <= settlement_date:
+            raise ValidationError(
+                f"Adjusted maturity ({end.isoformat()}) must be after settlement_date "
+                f"({settlement_date.isoformat()})"
+            )
+    return zero_coupon_year_fraction(term_sheet, settlement_date, end)
 
 
 def prepare_bond_pricing(
@@ -140,7 +148,7 @@ def prepare_bond_pricing(
     with decimal_context():
         freq = term_sheet.effective_compounding_frequency
         if term_sheet.coupon_type == CouponType.ZERO:
-            t_years = _zero_coupon_years(term_sheet, settlement_date)
+            t_years = _zero_coupon_years(term_sheet, settlement_date, calendar)
             return PreparedBondPricing(
                 frequency=freq,
                 accrued_interest=Decimal(0),
