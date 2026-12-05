@@ -45,8 +45,7 @@ try {
             Invoke-Py @("-m", "pytest", "-q")
         }
         "run" {
-            Write-Host "End-to-end CLI demo will be wired in M6 (see docs/SPEC.md)."
-            Invoke-Py @("-c", "import bondengine; print('Bond Pricing Engine', bondengine.__version__)")
+            Invoke-Py @("-m", "bondengine")
         }
     }
 }

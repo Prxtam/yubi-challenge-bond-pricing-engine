@@ -84,3 +84,13 @@ All binding design, financial convention, and engineering decisions are logged h
 - **Decision**: Core `bondengine` modules wrap arithmetic in `decimal.localcontext(prec=50, rounding=ROUND_HALF_EVEN)` rather than mutating Python's global `decimal.getcontext()`. In `tests/conftest.py`, an `autouse` fixture establishes the same 50-digit local context so caller-side `Decimal` assertions (`+`, `/`) do not silently truncate at Python's 28-digit default. For non-terminating base-10 fractions (`ACT/360`, `ACT/365F`, `ACT/ACT ISDA`), property tests assert exact integer `days_between` additivity and `year_fraction` additivity within `1e-45` (accounting for 1-ULP rounding at the 50th significant digit).
 - **Rejected**: Mutating global `decimal.getcontext()` at package import time, or weakening tolerances below 40 digits.
 - **Rationale**: Preserves zero global mutable state (`AGENTS.md`) while keeping all arithmetic at >= 40 digits (`SPEC` §4).
+
+## D-013: Settlement Date Domain and Output Boundary Rounding
+- **Decision**: `settlement_date` must satisfy `issue_date <= settlement_date < maturity_date` (otherwise `ValidationError` is raised). `PriceResult` and `YieldResult` store full-precision unrounded `Decimal` values and expose `.rounded(price_dp=6, yield_dp=8)` using `ROUND_HALF_EVEN` for presentation/output boundaries only.
+- **Rejected**: Allowing `settlement_date == maturity_date` (zero remaining flows) or rounding inside `price_from_yield` / `yield_from_price` return values.
+- **Rationale**: Guarantees at least one future cash flow for yield solving and satisfies `I2` (`1e-10` round-trip) and `I11` (no intermediate quantization).
+
+## D-014: Log-Compounding Yield Solver Transform and Bracketed Fallback
+- **Decision**: Solve `ln(P_dirty(u)) - ln(target_dirty) = 0` in the log-compounding coordinate `u = ln(1 + y/f)` using safeguarded Newton-Raphson inside a guaranteed bracket `[lo_u, hi_u]` with Brent-style secant + mandatory bisection fallback, and map back via `y = f * (exp(u) - 1)`.
+- **Rejected**: Solving `P_dirty(y) - target_dirty = 0` directly in `y` without log/domain transform.
+- **Rationale**: Eliminates the vertical asymptote at `y -> -f+`, makes the objective nearly linear at extreme deep-negative yields (`y = -1.5`, price ~ `6.6e7`) and extreme high yields (`price = 0.01`), and guarantees `1 + y/f > 0` at every step.

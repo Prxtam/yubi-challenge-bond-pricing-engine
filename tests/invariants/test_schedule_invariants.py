@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import FrozenInstanceError
 from datetime import date
 from decimal import Decimal
 
@@ -364,3 +365,51 @@ def test_section8_eom_and_maturity_on_weekend_holiday() -> None:
         )
         sched = generate_schedule(ts, cal)
         assert sched.periods[-1].payment_date == expected_pay
+
+
+def test_schedule_immutability_and_calendar_cache_key() -> None:
+    """Fix 5(b): schedules are immutable and HolidayCalendar is part of the cache key."""
+    ts = BondTermSheet(
+        issue_date=date(2024, 1, 15),
+        maturity_date=date(2025, 7, 15),
+        face_value=Decimal("100"),
+        coupon_rate=Decimal("0.05"),
+        day_count=DayCountConvention.ACT_ACT_ICMA,
+        frequency=2,
+        business_day_convention=BusinessDayConvention.FOLLOWING,
+    )
+    cal_empty = HolidayCalendar.from_dates([])
+    cal_holiday = HolidayCalendar.from_dates([date(2024, 7, 15)])
+
+    clear_schedule_cache()
+    sched_empty = generate_schedule(ts, cal_empty)
+    sched_holiday = generate_schedule(ts, cal_holiday)
+
+    assert sched_empty.periods[0].payment_date == date(2024, 7, 15)
+    assert sched_holiday.periods[0].payment_date == date(2024, 7, 16)
+
+    with pytest.raises(FrozenInstanceError):
+        sched_empty.stub_type = StubType.SHORT_FIRST  # type: ignore[misc]
+    with pytest.raises(FrozenInstanceError):
+        sched_empty.periods[0].coupon_amount = Decimal("999")  # type: ignore[misc]
+    with pytest.raises(FrozenInstanceError):
+        ts.coupon_rate = Decimal("0.99")  # type: ignore[misc]
+    with pytest.raises(FrozenInstanceError):
+        cal_holiday.holidays = ()  # type: ignore[misc]
+
+
+def test_published_icma_long_stub_schedule() -> None:
+    """Fix 5(a): published ISDA/ICMA long first stub [2003-02-01, 2004-01-01] via schedule."""
+    ts = BondTermSheet(
+        issue_date=date(2003, 2, 1),
+        first_coupon_date=date(2004, 1, 1),
+        maturity_date=date(2005, 1, 1),
+        face_value=Decimal("100"),
+        coupon_rate=Decimal("0.06"),
+        day_count=DayCountConvention.ACT_ACT_ICMA,
+        frequency=2,
+    )
+    sched = generate_schedule(ts, HolidayCalendar())
+    assert sched.stub_type == StubType.LONG_FIRST
+    expected_tau = Decimal(150) / (Decimal(2) * Decimal(181)) + Decimal(1) / Decimal(2)
+    assert sched.periods[0].accrual_fraction == expected_tau

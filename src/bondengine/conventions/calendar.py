@@ -8,6 +8,7 @@ from bisect import bisect_left
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
 
@@ -163,7 +164,7 @@ def load_holidays_json(path: Path) -> HolidayCalendar:
 
     try:
         raw_text = path.read_text(encoding="utf-8")
-        payload = json.loads(raw_text)
+        payload = json.loads(raw_text, parse_float=Decimal)
     except (OSError, json.JSONDecodeError) as exc:
         raise CalendarError(f"Failed to read/parse holiday JSON {path}: {exc}") from exc
 

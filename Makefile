@@ -13,11 +13,10 @@ test: lint typecheck
 	PYTHONPATH=$(PYTHONPATH) $(PYTHON) -m pytest -q
 
 run:
-	@echo "End-to-end CLI demo will be wired in M6 (see docs/SPEC.md)."
-	PYTHONPATH=$(PYTHONPATH) $(PYTHON) -c "import bondengine; print('Bond Pricing Engine', bondengine.__version__)"
+	PYTHONPATH=$(PYTHONPATH) $(PYTHON) -m bondengine
 
 docker-build:
-	docker build -t bond-pricing-engine:latest .
+	docker build -t bondengine .
 
-docker-test: docker-build
-	docker run --rm bond-pricing-engine:latest make test
+docker-run: docker-build
+	docker run --rm bondengine

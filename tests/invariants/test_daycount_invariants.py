@@ -44,6 +44,16 @@ def test_i8_act_act_isda_leap_boundary_and_additivity() -> None:
         year_fraction(date(2023, 7, 1), date(2024, 7, 1), DayCountConvention.ACT_ACT_ISDA)
         == expected
     )
+    # Published ISDA 2006 Sec 4.16(b) examples
+    assert year_fraction(
+        date(2003, 11, 1), date(2004, 5, 1), DayCountConvention.ACT_ACT_ISDA
+    ) == (Decimal(61) / Decimal(365) + Decimal(121) / Decimal(366))
+    assert year_fraction(
+        date(1999, 2, 1), date(1999, 7, 1), DayCountConvention.ACT_ACT_ISDA
+    ) == (Decimal(150) / Decimal(365))
+    assert year_fraction(
+        date(2004, 1, 1), date(2004, 7, 1), DayCountConvention.ACT_ACT_ISDA
+    ) == (Decimal(182) / Decimal(366))
 
 
 @pytest.mark.parametrize("freq", [1, 2, 4, 12])
@@ -87,11 +97,40 @@ def test_i8_act_act_icma_stubs_and_long_stub() -> None:
     expected = Decimal(75) / (Decimal(2) * Decimal(184)) + Decimal(1) / Decimal(2)
     assert tau_long == expected
 
+    # Published ISDA 2006 Sec 4.16(c) / ICMA Rule 251 examples:
+    # 1. Short first stub: [2004-02-01, 2004-07-01] inside ref [2004-01-01, 2004-07-01] (182d)
+    assert year_fraction(
+        date(2004, 2, 1),
+        date(2004, 7, 1),
+        DayCountConvention.ACT_ACT_ICMA,
+        frequency=2,
+        ref_start=date(2004, 1, 1),
+        ref_end=date(2004, 7, 1),
+    ) == Decimal(151) / (Decimal(2) * Decimal(182))
+
+    # 2. Long first stub: [2003-02-01, 2004-01-01] with quasi dates 2003-01-01, 2003-07-01
+    assert icma_year_fraction(
+        start=date(2003, 2, 1),
+        end=date(2004, 1, 1),
+        frequency=2,
+        quasi_dates=(date(2003, 1, 1), date(2003, 7, 1), date(2004, 1, 1)),
+    ) == (Decimal(150) / (Decimal(2) * Decimal(181)) + Decimal(1) / Decimal(2))
+
+    # 3. Short last stub: [2004-07-01, 2004-11-01] inside ref [2004-07-01, 2005-01-01] (184d)
+    assert year_fraction(
+        date(2004, 7, 1),
+        date(2004, 11, 1),
+        DayCountConvention.ACT_ACT_ICMA,
+        frequency=2,
+        ref_start=date(2004, 7, 1),
+        ref_end=date(2005, 1, 1),
+    ) == Decimal(123) / (Decimal(2) * Decimal(184))
+
 
 @pytest.mark.parametrize(
     ("start", "end", "expected_days"),
     [
-        # Published SIA / Bond Basis vectors (30/360 US)
+        # Published SIA / Bond Basis / ISDA vectors (30/360 US)
         (date(2020, 2, 29), date(2020, 3, 31), 30),  # D1 last day Feb -> 30, then D2=31 -> 30
         (date(2019, 2, 28), date(2019, 3, 31), 30),  # D1 last day Feb -> 30, then D2=31 -> 30
         (date(2019, 2, 28), date(2020, 2, 29), 360),  # Both last day Feb -> D1=30, D2=30
@@ -99,6 +138,13 @@ def test_i8_act_act_icma_stubs_and_long_stub() -> None:
         (date(2020, 1, 30), date(2020, 3, 31), 60),  # D1=30, D2=31->30
         (date(2020, 1, 29), date(2020, 3, 31), 62),  # D1=29, D2=31 stays 31
         (date(2023, 3, 31), date(2023, 4, 30), 30),  # D1=31->30, D2=30
+        # Additional published Feb EOM & leap-year contrast vectors (ISDA / OpenGamma)
+        (date(2007, 2, 28), date(2007, 3, 31), 30),  # 2007 non-leap Feb 28 EOM -> 30, D2=31 -> 30
+        (date(2008, 2, 28), date(2008, 3, 31), 33),  # 2008 leap: Feb 28 is NOT EOM -> 30 + (31-28)
+        (date(2008, 2, 29), date(2009, 2, 28), 360),  # Both Feb EOM -> 30, 30
+        (date(2007, 2, 28), date(2007, 8, 31), 180),  # D1 Feb EOM -> 30, D2=31 -> 30
+        (date(2008, 2, 29), date(2008, 8, 31), 180),  # D1 Feb EOM -> 30, D2=31 -> 30
+        (date(2007, 1, 31), date(2007, 2, 28), 28),  # D1=31->30, D2=28 (D1 not Feb EOM)
     ],
 )
 def test_i8_thirty_360_us_published_vectors(
@@ -118,6 +164,10 @@ def test_i8_thirty_360_us_published_vectors(
         (date(2019, 2, 28), date(2020, 2, 29), 361),  # No Feb rule: 360 + (29 - 28)
         (date(2020, 1, 31), date(2020, 3, 31), 60),  # D1=31->30, D2=31->30
         (date(2020, 1, 29), date(2020, 3, 31), 61),  # D1=29, D2=31->30
+        (date(2007, 2, 28), date(2007, 3, 31), 32),  # Contrast with 30/360 US (30)
+        (date(2008, 2, 28), date(2008, 3, 31), 32),  # Contrast with 30/360 US (33)
+        (date(2008, 2, 29), date(2009, 2, 28), 359),  # Contrast with 30/360 US (360)
+        (date(2007, 2, 28), date(2007, 8, 31), 182),  # Contrast with 30/360 US (180)
     ],
 )
 def test_i8_thirty_e_360_eurobond_published_vectors(

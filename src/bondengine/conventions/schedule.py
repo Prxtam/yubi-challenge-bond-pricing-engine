@@ -11,12 +11,12 @@ from typing import Literal
 from bondengine.conventions.calendar import HolidayCalendar, add_months
 from bondengine.conventions.daycount import (
     DayCountConvention,
-    decimal_context,
     icma_year_fraction,
     year_fraction,
 )
 from bondengine.exceptions import ValidationError
 from bondengine.models.termsheet import BondTermSheet, CouponType, StubType
+from bondengine.numerics import decimal_context
 
 StubKind = Literal["none", "short", "long"]
 

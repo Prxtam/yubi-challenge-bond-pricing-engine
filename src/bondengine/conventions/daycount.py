@@ -8,23 +8,22 @@ All arithmetic uses decimal.Decimal under a local context with precision >= 40
 from __future__ import annotations
 
 import calendar as std_calendar
-from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import date, datetime
-from decimal import ROUND_HALF_EVEN, Context, Decimal, localcontext
+from decimal import Decimal
 from enum import StrEnum
 
 from bondengine.conventions.calendar import end_of_month
 from bondengine.exceptions import ConventionError, ValidationError
+from bondengine.numerics import DECIMAL_PRECISION, decimal_context
 
-DECIMAL_PRECISION = 50
-
-
-@contextmanager
-def decimal_context() -> Iterator[Context]:
-    """Provide an isolated high-precision ROUND_HALF_EVEN Decimal context."""
-    with localcontext(Context(prec=DECIMAL_PRECISION, rounding=ROUND_HALF_EVEN)) as ctx:
-        yield ctx
+__all__ = [
+    "DECIMAL_PRECISION",
+    "DayCountConvention",
+    "days_between",
+    "decimal_context",
+    "icma_year_fraction",
+    "year_fraction",
+]
 
 
 class DayCountConvention(StrEnum):
