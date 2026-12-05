@@ -79,3 +79,8 @@ All binding design, financial convention, and engineering decisions are logged h
 - **Decision**: Cache generated schedules using `functools.lru_cache` keyed on the immutable `(TermSheet, HolidayCalendar.key)` pair (where holiday dates are normalized into a sorted `tuple[date, ...]`).
 - **Rejected**: Global mutable cache dictionaries or hashing unsorted/mutable inputs.
 - **Rationale**: Thread-safe, deterministic, and guarantees cache hits equal fresh recomputation (`I1`, `I7`).
+
+## D-012: Isolated 50-Digit Decimal Context and Repeating-Fraction Additivity
+- **Decision**: Core `bondengine` modules wrap arithmetic in `decimal.localcontext(prec=50, rounding=ROUND_HALF_EVEN)` rather than mutating Python's global `decimal.getcontext()`. In `tests/conftest.py`, an `autouse` fixture establishes the same 50-digit local context so caller-side `Decimal` assertions (`+`, `/`) do not silently truncate at Python's 28-digit default. For non-terminating base-10 fractions (`ACT/360`, `ACT/365F`, `ACT/ACT ISDA`), property tests assert exact integer `days_between` additivity and `year_fraction` additivity within `1e-45` (accounting for 1-ULP rounding at the 50th significant digit).
+- **Rejected**: Mutating global `decimal.getcontext()` at package import time, or weakening tolerances below 40 digits.
+- **Rationale**: Preserves zero global mutable state (`AGENTS.md`) while keeping all arithmetic at >= 40 digits (`SPEC` §4).
