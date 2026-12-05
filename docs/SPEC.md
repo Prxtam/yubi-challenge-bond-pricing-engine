@@ -91,7 +91,7 @@ Pure functions, immutable inputs, no global mutable state (thread-safe by constr
 | I7 | **Schedule integrity**: dates strictly increasing; periods contiguous; principal sums to F; last flow includes principal; adjusted dates are business days |
 | I8 | **Day-count**: ACT/360 and ACT/365F additive; ACT/ACT ICMA full period == 1/f exactly; 30/360 variants match published example vectors |
 | I9 | **Risk identities**: mod = mac/(1+y/f); analytic DV01 ~ bump DV01 (1e-6 rel); convexity > 0 for bullets |
-| I10 | **Engine parity**: fast vs reference within tolerance on >= 100k random bonds |
+| I10 | **Engine parity**: fast vs reference within 1e-8 per 100 face; pytest samples 2,500 bonds, `bench/parity_100k.py` covers >= 100k (bond, yield) pairs (D-022) |
 | I11 | **Rounding only at output** (test by perturbation: no intermediate quantization) |
 | I12 | **Validation**: invalid inputs raise typed errors; no NaN/inf ever returned silently |
 | I13 | **Elasticity**: recovers known eps on synthetic data (CI coverage ~95% across seeds); invariant to quantity scaling; unreliable flagged when no price variation |

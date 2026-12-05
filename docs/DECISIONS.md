@@ -114,3 +114,23 @@ All binding design, financial convention, and engineering decisions are logged h
 - **Decision**: Cash flow `k` is discounted at `g^(w+k)`, `g = 1 + y/f`. `D_mac = sum((w+k)/f * PV_k) / P_dirty` in years; `D_mod = D_mac/g`; `dP/dy = -sum((w+k) PV_k) / (g f)`; `d2P/dy2 = sum((w+k)(w+k+1) PV_k) / (g^2 f^2)`; convexity `= d2P/dy2 / P_dirty` (years squared); `DV01 = -dP/dy * 0.0001`, in price units per `face_value`. Clean and dirty DV01 coincide because accrued interest is yield-independent. Reported values are analytic; central-difference bumps of the reference pricer (h = 1e-6 for DV01, 1e-4 for the second difference) are the independent test oracles.
 - **Rejected**: Reporting finite-difference values (noise and cost); using the pricer's own derivative as the only oracle (not independent).
 - **Rationale**: Exact, fast, and cross-checked three ways (bump, second difference, closed forms for par and zero-coupon bonds).
+
+## D-019: Fast Engine = Prepare Once (Decimal) + Price Many Times (float64 NumPy)
+- **Decision**: Schedules, accrued interest and the fractional period `w` come from the exact Decimal engine and are frozen into read-only float64 arrays (`PreparedBatch`). Repricing as yields move touches only NumPy. Discount factors use `exp(-(w+k) * log1p(y/f))`; rows are processed in chunks (default 65,536 bonds) so temporary memory is bounded; chunking is bit-for-bit result-neutral (tested).
+- **Rejected**: Re-implementing schedule/day-count logic in float64 (would duplicate and risk diverging from the exact engine); a Python loop per bond; `(1 + y/f) ** e` (less accurate for large `e`).
+- **Rationale**: The expensive, convention-heavy part is done once and exactly; the hot loop is pure arithmetic. Accuracy contract: |fast - reference| <= 1e-8 per 100 face (I10), verified by tests and bench/parity_100k.py.
+
+## D-020: Length-Bucketed Layout Instead of One Dense Padded Matrix
+- **Decision**: `BucketedBatch` groups bonds into power-of-two cash-flow-count buckets (4, 8, ..., 512) and scatters results back to the caller's order.
+- **Rejected**: A single dense (N, Kmax) matrix. One 30-year monthly bond has 360 flows, so 1M rows would need ~2.9 GB of cash flows; bucketing used 274 MB for the same 1M-bond book (about 12x smaller) and padding waste is <2x per bucket.
+- **Rationale**: Memory and time scale with real cash flows rather than with the longest bond.
+
+## D-021: Vectorized Yield Solver With Flagged Failure
+- **Decision**: Safeguarded Newton in `u = ln(1 + y/f)` on `ln P(u) - ln(target)` with a per-bond bracket and bisection fallback (vector analogue of D-014). Search domain is `1 + y/f >= e^-3` up to a per-bond upper limit; targets outside it return `converged=False` and a NaN yield instead of a guess; `strict=True` raises `NumericalError`.
+- **Rejected**: Returning the last iterate silently; letting one bad bond abort a whole batch.
+- **Rationale**: In a 100k-bond batch one distressed price must not corrupt or kill the rest, and callers must be able to tell exactly which rows failed.
+
+## D-022: Parity Evidence Scale
+- **Decision**: pytest checks I10 on 2,500 diverse bonds (fast, runs in CI); `bench/parity_100k.py` checks >= 100,000 (bond, yield) pairs against the Decimal reference on demand.
+- **Rejected**: Running 100k Decimal evaluations in every CI run (several minutes on one core).
+- **Rationale**: Keeps CI fast while still producing the large-sample evidence the SPEC asks for.

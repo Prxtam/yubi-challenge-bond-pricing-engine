@@ -57,3 +57,20 @@ code was right and the remembered constant was wrong. I corrected the test and k
 checks: a closed-form oracle and a hand-derived value.
 
 **Lesson:** Tests need independent oracles; an AI's remembered "textbook value" is not one.
+
+## 2026-12-05: Three flaws in AI-written M4 code and tests (Claude, chat)
+
+**Tool:** Claude (used as developer for M4).
+
+1. **Memory design flaw.** The first fast-engine layout was one dense (N, Kmax) matrix.
+   While estimating benchmark memory I noticed one 30-year monthly bond (360 flows) would
+   force every row to 360 columns: about 2.9 GB for 1M bonds. Fix: length-bucketed batches
+   (D-020); the same book needs 274 MB and padding waste is bounded below 2x.
+2. **Generator produced bonds the engine rightly rejects.** The synthetic portfolio builder
+   only constructed term sheets, so parity tests crashed later with "Non-increasing accrual
+   period" (a tiny stub collapsing after business-day adjustment). Fix: the generator now
+   validates every case through the real preparation pipeline and skips rejected ones.
+3. **Wrong premise in a test.** I asserted that a target price of 1e40 is unreachable. The
+   solver converged for long bonds, and it was right: such a price exists at a very negative
+   yield. I replaced the target with 1e300 (outside every bond's search bracket) and
+   documented the solver's search domain (D-021).
