@@ -6,12 +6,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY requirements.txt pyproject.toml ./
+COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY src ./src
 COPY data ./data
-
-RUN pip install --no-cache-dir --no-build-isolation --no-deps -e .
 
 CMD ["python", "-m", "bondengine"]
