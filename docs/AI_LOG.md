@@ -5,3 +5,29 @@
 - **How it was diagnosed**: Caught immediately by `test_i3_monotonicity_and_uniqueness` in `tests/invariants/test_pricing_invariants.py`, which raised `NumericalError` after 100 iterations on `y = -1.5`.
 - **Fix**: Reformulated the solver in the smooth log-compounding coordinate `u = ln(1 + y/f)` solving `ln(P_dirty(u)) - ln(target_dirty) = 0` (D-014) and enforced a strict 5% interior margin plus mandatory bisection whenever bracket width does not contract by at least 50%.
 - **Guard test**: `test_i3_monotonicity_and_uniqueness` (including `y = -1.5`) and `test_property_i2_roundtrip_and_i6_accrued` in `tests/property/test_pricing_property.py`.
+
+## 2026-12-05: Dockerfile assumed setuptools existed in the image
+
+**Tool:** Antigravity (agent-generated Dockerfile, milestone M0/M2)
+
+**What went wrong:** The agent's Dockerfile ran `pip install --no-build-isolation -e .`
+while the image only installed `requirements.txt` (numpy). The slim Python base image
+does not ship setuptools, and setuptools was listed only in `requirements-dev.txt`.
+Locally everything passed because the dev environment had setuptools installed, and the
+agent could not run Docker on the Windows machine, so the problem was never exercised.
+
+**How it was found:** The first GitHub Actions run (Linux runner) failed at the
+"Build Docker image" step. Lint, mypy --strict and all 231 tests passed on Linux, which
+narrowed it to the container build. I reproduced the error in a clean Linux environment
+with only runtime requirements installed: `ModuleNotFoundError: No module named 'setuptools'`.
+
+**Root cause:** An untested assumption that the image had build tooling, plus a
+dev/runtime dependency split that hid it on my machine.
+
+**Fix:** The image does not need the package installed. `PYTHONPATH=/app/src` already
+makes `bondengine` importable, so I removed the editable install and the unused
+`pyproject.toml` copy from the Dockerfile.
+
+**Guard:** CI now builds the image and runs the default entrypoint on every push, so an
+unbuildable container fails visibly.
+
