@@ -10,7 +10,7 @@ You are the **developer**. A human (Pritam) and a senior supervisor review every
 5. **Determinism.** No wall-clock time, no unseeded randomness, no reliance on dict/set ordering in pricing paths.
 6. **Numerics policy** (SPEC section 4): Decimal reference engine, no intermediate rounding, rounding only at output. Do not mix float into the reference path.
 7. **Do not guess finance conventions.** If a convention is ambiguous, stop and ask. List the options and your recommendation.
-8. **Small commits**, each message stating what and why. Never commit after the submission freeze.
+8. **Git:** never run git commit, git push or change git config. The human handles all commits and pushes. Never push after the submission freeze.
 
 ## Milestone protocol
 Work one milestone (M0-M7 in SPEC section 10) at a time. Do not start the next until told. At the end of each milestone, reply with exactly:
