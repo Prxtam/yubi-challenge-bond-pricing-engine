@@ -134,3 +134,21 @@ All binding design, financial convention, and engineering decisions are logged h
 - **Decision**: pytest checks I10 on 2,500 diverse bonds (fast, runs in CI); `bench/parity_100k.py` checks >= 100,000 (bond, yield) pairs against the Decimal reference on demand.
 - **Rejected**: Running 100k Decimal evaluations in every CI run (several minutes on one core).
 - **Rationale**: Keeps CI fast while still producing the large-sample evidence the SPEC asks for.
+
+## D-023: Elasticity Estimator = Log-Log OLS + Seeded Pairs Bootstrap (float64)
+- **Decision**: `ln Q = a + eps ln P + noise`, `eps` by OLS, 95% percentile CI from 2,000 seeded pairs-bootstrap resamples (default seed fixed, overridable). Statistics use float64 NumPy, not Decimal.
+- **Rejected**: Decimal arithmetic (no benefit: the estimate is statistical, not an accounting identity); analytic OLS standard errors (assume normal homoskedastic noise; the bootstrap does not); Huber/robust regression (out of scope for the time available, listed as a limitation).
+- **Rationale**: Few assumptions, vectorised (about a millisecond per fit), and reproducible. Calibration is measured, not assumed: across 300 seeds with n = 40 and noise sigma 0.2, the 95% CI covered the true elasticity 94.3% of the time; a deliberately halved interval covers 67% and fails the test band.
+
+## D-024: Reliability Guards (extends D-006)
+- **Decision**: `status="unreliable"` unless N >= 10, >= 3 distinct prices (rounded to 1e-6), (max - min)/median price > 0.1%, `eps < 0`, and the CI excludes zero. If the data cannot identify `eps` (too few points, no price variation) no number is returned (`None`); if a number exists but fails the sign or CI test it is reported with reasons and never converted into a recommendation. A degenerate bootstrap (fewer than 95% of resamples with price variation) is also flagged.
+- **Rejected**: Always returning a point estimate; silently clipping eps to negative.
+- **Rationale**: A confident-looking elasticity from a flat price series is the dangerous failure mode; callers get explicit reason codes instead.
+
+## D-025: Recommendation Logic and Its Limits
+- **Decision**: Without a unit cost, the revenue `exp(a) P^(1+eps)` is monotone, so the optimum is a bound: floor if `eps < -1`, cap if `eps > -1`, "indifferent" (no price) if near unit-elastic (-1 inside the CI or |eps + 1| <= 0.1). With a unit cost `c`, profit `(P - c) Q(P)` gives the interior Lerner price `P* = c eps / (1 + eps)` for `eps < -1`, clipped to [floor, cap]; for `eps >= -1` the price goes to the cap.
+- **Limitations (stated, not hidden)**: constant elasticity is an assumption; observed prices are endogenous (dealers move prices with demand), so the estimate is descriptive, not causal; synthetic data only in this submission.
+
+## D-026: Composition With Bond Duration and Convexity
+- **Decision**: `yield_shift_quantity_response` takes modified duration, convexity and a yield shift, forms the second-order price ratio `1 - D dy + 0.5 C dy^2`, then the quantity ratio `ratio^eps`. It is tested against exact repricing with the reference engine.
+- **Rationale**: Connects the two halves of the brief (bond pricing and demand): a yield move becomes a price move (duration/convexity), then a demand move (elasticity).

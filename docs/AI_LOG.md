@@ -74,3 +74,17 @@ checks: a closed-form oracle and a hand-derived value.
    solver converged for long bonds, and it was right: such a price exists at a very negative
    yield. I replaced the target with 1e300 (outside every bond's search bracket) and
    documented the solver's search domain (D-021).
+
+
+## 2026-12-06: Elasticity module: API smell and "green on first run" check (Claude, chat)
+
+**Tool:** Claude (developer for M5).
+
+1. **Unused argument in a first-draft API.** The first draft of the yield-shift helper took a
+   `dirty_price` parameter, and the test passed one. While implementing I noticed the maths
+   never uses it (the price *ratio* depends only on duration, convexity and the shift). I
+   removed it from the signature and the test.
+2. **Tests that passed first time were not trusted.** All 27 elasticity tests passed on the
+   first run, so I checked they could fail: the measured CI coverage was 94.3% (nominal 95%),
+   and a negative control with a deliberately halved interval covered only 67%, which the
+   0.90-0.99 test band rejects.
