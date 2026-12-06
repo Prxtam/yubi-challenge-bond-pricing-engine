@@ -44,9 +44,9 @@ logic, so the two modules disagreed. The original tests only used ACT/365F for z
 I replaced the duplicated logic with one shared helper (D-015), made the zero-coupon path
 honour `adjusted_accrual` (D-016), and added regression tests for both.
 
-## 2026-12-05: Wrong hand-computed constant in a test (Claude, chat)
+## 2026-12-05: Wrong hand-computed constant in a test (Claude)
 
-**Tool:** Claude (used as developer after the agent quotas ran out).
+**Tool:** Claude (switched after the agent quotas ran out).
 
 **What went wrong:** While writing the M3a tests, the model asserted that a 5-year 6%
 semi-annual par bond has Macaulay duration "about 4.45 years" from memory.
@@ -60,7 +60,7 @@ checks: a closed-form oracle and a hand-derived value.
 
 ## 2026-12-05: Three flaws in AI-written M4 code and tests (Claude, chat)
 
-**Tool:** Claude (used as developer for M4).
+**Tool:** Claude 
 
 1. **Memory design flaw.** The first fast-engine layout was one dense (N, Kmax) matrix.
    While estimating benchmark memory I noticed one 30-year monthly bond (360 flows) would
@@ -78,7 +78,7 @@ checks: a closed-form oracle and a hand-derived value.
 
 ## 2026-12-06: Elasticity module: API smell and "green on first run" check (Claude, chat)
 
-**Tool:** Claude (developer for M5).
+**Tool:** Claude 
 
 1. **Unused argument in a first-draft API.** The first draft of the yield-shift helper took a
    `dirty_price` parameter, and the test passed one. While implementing I noticed the maths
@@ -91,7 +91,7 @@ checks: a closed-form oracle and a hand-derived value.
 
 ## 2026-12-06: Correct engine values reported as FAIL by my own CLI checks (Claude, chat)
 
-**Tool:** Claude (developer for M6).
+**Tool:** Claude 
 
 **What went wrong:** The first version of the CLI printed `[FAIL]` for the identity
 `dirty = clean + accrued` and for `modified = Macaulay / (1 + y/f)` on every sample bond,
@@ -104,3 +104,19 @@ tolerance could not hold. It is the same class of bug as D-012, now in caller co
 **Fix:** The checks run inside the project's `decimal_context()` and compare with an explicit
 1e-40 tolerance. The demo now also exits non-zero on any failed check, so this kind of mistake
 cannot pass silently (D-027).
+
+## 2026-12-06: A false invariant in my own plan, and a repeated precision slip (Claude, chat)
+
+**Tool:** Claude (developer for M3b).
+
+1. **False premise.** My M3b brief, written earlier in this project, said discount factors must
+   be strictly decreasing for non-negative rates. While designing the tests I checked it:
+   for a steeply inverted curve the quoted zeros themselves imply negative forward rates, so
+   neither interpolator yields monotone discount factors. I restricted the test to non-inverted
+   curves and recorded the limit in D-028 instead of asserting something untrue.
+2. **Precision slip, again.** One new test compared Decimals with `==` in Python's default
+   28-digit context against 50-digit engine output and failed. Same root cause as D-012 and
+   the CLI entry above; the test now runs inside the project's decimal context.
+3. **Mutation checks.** Because the curve tests passed almost immediately, I broke the code on
+   purpose twice (log-linear interpolation made linear; wrong sign on the z-spread discount).
+   One and four tests failed respectively, so the tests do detect those faults.
