@@ -152,3 +152,9 @@ All binding design, financial convention, and engineering decisions are logged h
 ## D-026: Composition With Bond Duration and Convexity
 - **Decision**: `yield_shift_quantity_response` takes modified duration, convexity and a yield shift, forms the second-order price ratio `1 - D dy + 0.5 C dy^2`, then the quantity ratio `ratio^eps`. It is tested against exact repricing with the reference engine.
 - **Rationale**: Connects the two halves of the brief (bond pricing and demand): a yield move becomes a price move (duration/convexity), then a demand move (elasticity).
+
+
+## D-027: Self-Verifying Default Command
+- **Decision**: `python -m bondengine` (the Docker `CMD`) runs a demo that evaluates invariant checks (I2, I6, I9, I10, elasticity guards) and returns exit code 0 only if all pass (1 = check failed, 2 = invalid input). The benchmark lives inside the package (`bondengine.benchmark`) so the CLI and `bench/bench.py` share one implementation.
+- **Rejected**: A demo that only prints numbers (a broken build could still "succeed"); keeping benchmarks outside the package (not runnable from the container entrypoint).
+- **Rationale**: `docker run` doubles as a smoke test: CI fails if the container's own end-to-end verification fails.

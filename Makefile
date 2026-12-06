@@ -1,4 +1,4 @@
-.PHONY: test lint typecheck run docker-build docker-test
+.PHONY: test lint typecheck run bench docker-build docker-run
 
 PYTHON ?= $(shell if [ -x .venv/bin/python ]; then echo .venv/bin/python; else echo python3; fi)
 PYTHONPATH := src
@@ -14,6 +14,9 @@ test: lint typecheck
 
 run:
 	PYTHONPATH=$(PYTHONPATH) $(PYTHON) -m bondengine
+
+bench:
+	PYTHONPATH=$(PYTHONPATH) $(PYTHON) -m bondengine bench --quick
 
 docker-build:
 	docker build -t bondengine .

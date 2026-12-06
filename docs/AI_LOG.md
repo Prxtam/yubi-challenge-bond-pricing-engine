@@ -88,3 +88,19 @@ checks: a closed-form oracle and a hand-derived value.
    first run, so I checked they could fail: the measured CI coverage was 94.3% (nominal 95%),
    and a negative control with a deliberately halved interval covered only 67%, which the
    0.90-0.99 test band rejects.
+
+## 2026-12-06: Correct engine values reported as FAIL by my own CLI checks (Claude, chat)
+
+**Tool:** Claude (developer for M6).
+
+**What went wrong:** The first version of the CLI printed `[FAIL]` for the identity
+`dirty = clean + accrued` and for `modified = Macaulay / (1 + y/f)` on every sample bond,
+although the engine's numbers were right.
+
+**Diagnosis:** The engine returns 50-digit Decimals, but my CLI evaluated the checks with
+plain `+`, `-`, `*` in Python's default 28-digit context, so an exact-equality test and a 1e-30
+tolerance could not hold. It is the same class of bug as D-012, now in caller code.
+
+**Fix:** The checks run inside the project's `decimal_context()` and compare with an explicit
+1e-40 tolerance. The demo now also exits non-zero on any failed check, so this kind of mistake
+cannot pass silently (D-027).
