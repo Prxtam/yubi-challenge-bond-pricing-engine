@@ -1,0 +1,12 @@
+{
+  "valuation_date": "2026-04-20",
+  "day_count": "ACT/365F",
+  "compounding_frequency": null,
+  "interpolation": "LOG_LINEAR_DF",
+  "extrapolation": "FLAT",
+  "pillars": [
+    {"date": "2026-07-20", "zero_rate": 0.0620},
+    {"date": "2027-04-20", "zero_rate": 0.0660},
+    {"date": "2029-04-20", "zero_rate": 0.0705}
+  ]
+}
